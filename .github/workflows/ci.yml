@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    name: Lint & Import Check
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Verify graph compiles
+        env:
+          OPENAI_API_KEY: "sk-dummy-key-for-ci-testing"
+        run: |
+          python -c "
+          from state import WealthStackState, RouterOutput, SiteContext
+          from graph import build_graph
+          g, _ = build_graph()
+          nodes = list(g.nodes)
+          expected = ['orchestrator', 'seo_agent', 'content_strategy_agent',
+                      'content_writer_agent', 'compliance_agent', 'analytics_agent',
+                      'authority_agent', 'monetization_agent']
+          for n in expected:
+              assert n in nodes, f'Missing node: {n}'
+          print(f'✅ All {len(expected)} agent nodes present')
+          "
+
+      - name: Verify API app loads
+        env:
+          OPENAI_API_KEY: "sk-dummy-key-for-ci-testing"
+        run: |
+          python -c "
+          from api import app
+          routes = [r.path for r in app.routes]
+          assert '/health' in routes, 'Missing /health route'
+          assert '/api/chat' in routes, 'Missing /api/chat route'
+          print('✅ FastAPI app loads correctly')
+          print('Routes:', routes)
+          "
+
+      - name: Verify tool stubs load
+        env:
+          OPENAI_API_KEY: "sk-dummy-key-for-ci-testing"
+        run: |
+          python -c "
+          from tools.seo_tools import SEO_TOOLS
+          from tools.content_tools import CONTENT_TOOLS
+          from tools.compliance_tools import COMPLIANCE_TOOLS
+          from tools.analytics_tools import ANALYTICS_TOOLS
+          from tools.authority_tools import AUTHORITY_TOOLS
+          from tools.monetization_tools import MONETIZATION_TOOLS
+          total = sum(len(t) for t in [SEO_TOOLS, CONTENT_TOOLS, COMPLIANCE_TOOLS,
+                                        ANALYTICS_TOOLS, AUTHORITY_TOOLS, MONETIZATION_TOOLS])
+          print(f'✅ {total} tools loaded across 6 tool modules')
+          "
+
+  # ── Railway deploys automatically on push to main via GitHub integration ──
+  # No deploy job needed here — connect repo at railway.app and set OPENAI_API_KEY.
+  # Railway detects the Dockerfile and deploys on every push to main.
